@@ -3,11 +3,13 @@ import { useContext, useEffect } from 'react'
 import { DoctorContext } from '../../context/DoctorContext'
 import { AppContext } from '../../context/AppContext'
 import { assets } from '../../assets/assets'
+import { useNavigate } from 'react-router-dom'
 
 const DoctorAppointments = () => {
 
   const { dToken, appointments, getAppointments, cancelAppointment, completeAppointment } = useContext(DoctorContext)
   const { slotDateFormat, calculateAge, currency } = useContext(AppContext)
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (dToken) {
@@ -48,7 +50,8 @@ const DoctorAppointments = () => {
               ? <p className='text-red-400 text-xs font-medium'>Cancelled</p>
               : item.isCompleted
                 ? <p className='text-green-500 text-xs font-medium'>Completed</p>
-                : <div className='flex'>
+                : <div className='flex items-center'>
+                  <button onClick={() => navigate(`/doctor-video-call/${item._id}`)} className='border border-primary text-primary px-3 py-1 rounded-full text-xs mr-2'>Join Call</button>
                   <img onClick={() => cancelAppointment(item._id)} className='w-10 cursor-pointer' src={assets.cancel_icon} alt="" />
                   <img onClick={() => completeAppointment(item._id)} className='w-10 cursor-pointer' src={assets.tick_icon} alt="" />
                 </div>

@@ -55,15 +55,48 @@ const MyAppointments = () => {
 
     }
 
-    const initPay = (order) => {
+    const verifyDemoRazorpay = async (appointmentId) => {
+        try {
+            const { data } = await axios.post(
+                backendUrl + "/api/user/verifyRazorpay",
+                { appointmentId, demo: true },
+                { headers: { token } }
+            )
+
+            if (data.success) {
+                toast.success(data.message)
+                setPayment('')
+                getUserAppointments()
+                navigate('/my-appointments')
+                return
+            }
+
+            toast.error(data.message)
+        } catch (error) {
+            console.log(error)
+            toast.error(error.message)
+        }
+    }
+
+    const initPay = (order, keyId) => {
+        const razorpayKey = keyId || import.meta.env.VITE_RAZORPAY_KEY_ID
+
+        if (!razorpayKey) {
+            toast.error('Razorpay key is missing')
+            return
+        }
+
         const options = {
-            key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+            key: razorpayKey,
             amount: order.amount,
             currency: order.currency,
             name: 'Appointment Payment',
             description: "Appointment Payment",
             order_id: order.id,
             receipt: order.receipt,
+            theme: {
+                color: '#5f6fff'
+            },
             handler: async (response) => {
 
                 console.log(response)
@@ -71,8 +104,12 @@ const MyAppointments = () => {
                 try {
                     const { data } = await axios.post(backendUrl + "/api/user/verifyRazorpay", response, { headers: { token } });
                     if (data.success) {
+                        toast.success(data.message)
+                        setPayment('')
                         navigate('/my-appointments')
                         getUserAppointments()
+                    } else {
+                        toast.error(data.message)
                     }
                 } catch (error) {
                     console.log(error)
@@ -89,7 +126,18 @@ const MyAppointments = () => {
         try {
             const { data } = await axios.post(backendUrl + '/api/user/payment-razorpay', { appointmentId }, { headers: { token } })
             if (data.success) {
-                initPay(data.order)
+                if (data.isDemo) {
+                    toast.success(data.message)
+                    await verifyDemoRazorpay(appointmentId)
+                    return
+                }
+
+                if (!window.Razorpay) {
+                    toast.error('Razorpay SDK failed to load')
+                    return
+                }
+
+                initPay(data.order, data.keyId)
             }else{
                 toast.error(data.message)
             }
@@ -104,6 +152,9 @@ const MyAppointments = () => {
         try {
             const { data } = await axios.post(backendUrl + '/api/user/payment-stripe', { appointmentId }, { headers: { token } })
             if (data.success) {
+                if (data.message) {
+                    toast.success(data.message)
+                }
                 const { session_url } = data
                 window.location.replace(session_url)
             }else{
@@ -149,6 +200,7 @@ const MyAppointments = () => {
 
                             {item.isCompleted && <button className='sm:min-w-48 py-2 border border-green-500 rounded text-green-500'>Completed</button>}
 
+                            {!item.cancelled && <button onClick={() => navigate(`/video-call/${item._id}`)} className='text-[#696969] sm:min-w-48 py-2 border rounded hover:bg-primary hover:text-white transition-all duration-300'>Join Video Call</button>}
                             {!item.cancelled && !item.isCompleted && <button onClick={() => cancelAppointment(item._id)} className='text-[#696969] sm:min-w-48 py-2 border rounded hover:bg-red-600 hover:text-white transition-all duration-300'>Cancel appointment</button>}
                             {item.cancelled && !item.isCompleted && <button className='sm:min-w-48 py-2 border border-red-500 rounded text-red-500'>Appointment cancelled</button>}
                         </div>

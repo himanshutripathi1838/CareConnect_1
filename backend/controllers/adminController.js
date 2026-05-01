@@ -6,6 +6,25 @@ import validator from "validator";
 import { v2 as cloudinary } from "cloudinary";
 import userModel from "../models/userModel.js";
 
+const releaseDoctorSlot = async (appointmentData) => {
+    const { docId, slotDate, slotTime } = appointmentData
+    const doctorData = await doctorModel.findById(docId)
+
+    if (!doctorData) return
+
+    const slots_booked = { ...doctorData.slots_booked }
+
+    if (!slots_booked[slotDate]) return
+
+    slots_booked[slotDate] = slots_booked[slotDate].filter((time) => time !== slotTime)
+
+    if (slots_booked[slotDate].length === 0) {
+        delete slots_booked[slotDate]
+    }
+
+    await doctorModel.findByIdAndUpdate(docId, { slots_booked })
+}
+
 // API for admin login
 const loginAdmin = async (req, res) => {
     try {
@@ -46,7 +65,23 @@ const appointmentCancel = async (req, res) => {
     try {
 
         const { appointmentId } = req.body
+
+        if (!appointmentId) {
+            return res.json({ success: false, message: 'Appointment ID is required' })
+        }
+
+        const appointmentData = await appointmentModel.findById(appointmentId)
+
+        if (!appointmentData) {
+            return res.json({ success: false, message: 'Appointment not found' })
+        }
+
+        if (appointmentData.cancelled) {
+            return res.json({ success: false, message: 'Appointment already cancelled' })
+        }
+
         await appointmentModel.findByIdAndUpdate(appointmentId, { cancelled: true })
+        await releaseDoctorSlot(appointmentData)
 
         res.json({ success: true, message: 'Appointment Cancelled' })
 

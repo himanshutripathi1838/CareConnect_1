@@ -6,10 +6,12 @@ import { toast } from 'react-toastify';
 
 const Verify = () => {
 
-    const [searchParams, setSearchParams] = useSearchParams()
+    const [searchParams] = useSearchParams()
 
     const success = searchParams.get("success")
     const appointmentId = searchParams.get("appointmentId")
+    const sessionId = searchParams.get("session_id")
+    const demo = searchParams.get("demo")
 
     const { backendUrl, token } = useContext(AppContext)
 
@@ -20,7 +22,11 @@ const Verify = () => {
 
         try {
 
-            const { data } = await axios.post(backendUrl + "/api/user/verifyStripe", { success, appointmentId }, { headers: { token } })
+            const { data } = await axios.post(
+                backendUrl + "/api/user/verifyStripe",
+                { success, appointmentId, sessionId, demo },
+                { headers: { token } }
+            )
 
             if (data.success) {
                 toast.success(data.message)
@@ -38,10 +44,10 @@ const Verify = () => {
     }
 
     useEffect(() => {
-        if (token, appointmentId, success) {
+        if (token && appointmentId && success) {
             verifyStripe()
         }
-    }, [token])
+    }, [token, appointmentId, success, sessionId, demo])
 
     return (
         <div className='min-h-[60vh] flex items-center justify-center'>

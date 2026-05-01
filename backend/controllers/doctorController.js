@@ -3,6 +3,25 @@ import bcrypt from "bcrypt";
 import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/appointmentModel.js";
 
+const releaseDoctorSlot = async (appointmentData) => {
+    const { docId, slotDate, slotTime } = appointmentData
+    const doctorData = await doctorModel.findById(docId)
+
+    if (!doctorData) return
+
+    const slots_booked = { ...doctorData.slots_booked }
+
+    if (!slots_booked[slotDate]) return
+
+    slots_booked[slotDate] = slots_booked[slotDate].filter((time) => time !== slotTime)
+
+    if (slots_booked[slotDate].length === 0) {
+        delete slots_booked[slotDate]
+    }
+
+    await doctorModel.findByIdAndUpdate(docId, { slots_booked })
+}
+
 // API for doctor Login 
 const loginDoctor = async (req, res) => {
 
@@ -52,13 +71,27 @@ const appointmentCancel = async (req, res) => {
 
         const { docId, appointmentId } = req.body
 
-        const appointmentData = await appointmentModel.findById(appointmentId)
-        if (appointmentData && appointmentData.docId === docId) {
-            await appointmentModel.findByIdAndUpdate(appointmentId, { cancelled: true })
-            return res.json({ success: true, message: 'Appointment Cancelled' })
+        if (!appointmentId) {
+            return res.json({ success: false, message: 'Appointment ID is required' })
         }
 
-        res.json({ success: false, message: 'Appointment Cancelled' })
+        const appointmentData = await appointmentModel.findById(appointmentId)
+
+        if (!appointmentData) {
+            return res.json({ success: false, message: 'Appointment not found' })
+        }
+
+        if (appointmentData.docId !== docId) {
+            return res.json({ success: false, message: 'Unauthorized action' })
+        }
+
+        if (appointmentData.cancelled) {
+            return res.json({ success: false, message: 'Appointment already cancelled' })
+        }
+
+        await appointmentModel.findByIdAndUpdate(appointmentId, { cancelled: true })
+        await releaseDoctorSlot(appointmentData)
+        return res.json({ success: true, message: 'Appointment Cancelled' })
 
     } catch (error) {
         console.log(error)
@@ -73,13 +106,30 @@ const appointmentComplete = async (req, res) => {
 
         const { docId, appointmentId } = req.body
 
-        const appointmentData = await appointmentModel.findById(appointmentId)
-        if (appointmentData && appointmentData.docId === docId) {
-            await appointmentModel.findByIdAndUpdate(appointmentId, { isCompleted: true })
-            return res.json({ success: true, message: 'Appointment Completed' })
+        if (!appointmentId) {
+            return res.json({ success: false, message: 'Appointment ID is required' })
         }
 
-        res.json({ success: false, message: 'Appointment Cancelled' })
+        const appointmentData = await appointmentModel.findById(appointmentId)
+
+        if (!appointmentData) {
+            return res.json({ success: false, message: 'Appointment not found' })
+        }
+
+        if (appointmentData.docId !== docId) {
+            return res.json({ success: false, message: 'Unauthorized action' })
+        }
+
+        if (appointmentData.cancelled) {
+            return res.json({ success: false, message: 'Cancelled appointment cannot be completed' })
+        }
+
+        if (appointmentData.isCompleted) {
+            return res.json({ success: false, message: 'Appointment already completed' })
+        }
+
+        await appointmentModel.findByIdAndUpdate(appointmentId, { isCompleted: true })
+        return res.json({ success: true, message: 'Appointment Completed' })
 
     } catch (error) {
         console.log(error)
@@ -190,6 +240,46 @@ const doctorDashboard = async (req, res) => {
     }
 }
 
+// API to get video call details for a doctor appointment
+const getDoctorVideoCallAccess = async (req, res) => {
+    try {
+
+        const { docId } = req.body
+        const { appointmentId } = req.params
+        const appointmentData = await appointmentModel.findById(appointmentId)
+
+        if (!appointmentData) {
+            return res.json({ success: false, message: 'Appointment not found' })
+        }
+
+        if (appointmentData.docId !== docId) {
+            return res.json({ success: false, message: 'Unauthorized action' })
+        }
+
+        if (appointmentData.cancelled) {
+            return res.json({ success: false, message: 'Cancelled appointment does not support video call' })
+        }
+
+        const roomName = `prescripto-${appointmentData._id}`
+
+        res.json({
+            success: true,
+            callData: {
+                roomName,
+                roomUrl: `https://meet.jit.si/${roomName}`,
+                participantName: appointmentData.docData.name,
+                patientName: appointmentData.userData.name,
+                slotDate: appointmentData.slotDate,
+                slotTime: appointmentData.slotTime
+            }
+        })
+
+    } catch (error) {
+        console.log(error)
+        res.json({ success: false, message: error.message })
+    }
+}
+
 export {
     loginDoctor,
     appointmentsDoctor,
@@ -199,5 +289,6 @@ export {
     appointmentComplete,
     doctorDashboard,
     doctorProfile,
-    updateDoctorProfile
+    updateDoctorProfile,
+    getDoctorVideoCallAccess
 }
